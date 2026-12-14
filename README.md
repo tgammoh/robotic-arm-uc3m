@@ -5,8 +5,7 @@ Design and control of a 5-DOF desktop robotic arm, built for the course **Robot 
 
 The arm has three DC gearmotor joints under closed-loop position control (J1 base, J2 shoulder, J3 elbow), each with an AS5600 magnetic angle sensor at the joint output, plus two SG90 servos (wrist pitch and gripper). An ESP32 runs one PID loop per joint at 200 Hz with gravity and friction feedforward, anti-windup, a deadband with motor braking and seven safety layers. A browser console on the laptop solves the direct and inverse kinematics, generates quintic and obstacle-avoiding (dynamical system) trajectories, shows a live 3D model of the arm and provides tuning and recording tools.
 
-- Full report: [`report/report.pdf`](report/report.pdf)
-- Presentation: [`presentation/robotic_arm_presentation.pptx`](presentation/robotic_arm_presentation.pptx)
+
 - Final video: https://youtu.be/VPFVQQySp38
 
 ## Repository structure
