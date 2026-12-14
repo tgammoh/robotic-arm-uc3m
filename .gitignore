@@ -1,0 +1,23 @@
+# Wi-Fi credentials: never commit
+secrets.h
+run_log.txt
+
+# Python
+__pycache__/
+*.pyc
+
+# Logs written by the tools at run time
+tools/pid_tests/
+tools/arm_terminal_log.csv
+
+# LaTeX build files
+*.aux
+*.log
+*.out
+*.toc
+*.synctex.gz
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini

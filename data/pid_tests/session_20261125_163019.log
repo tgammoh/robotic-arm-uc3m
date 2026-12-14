@@ -1,0 +1,17 @@
+16:30:20 Fields show the SUGGESTED gains (not sent yet): press Send gains on each joint to test. 'Read from ESP32' shows what is stored.
+16:30:28 SEND J1 base kp=2.5 ki=0.5 kd=0.03 us=6.0 umax=50.0 db=0.8
+16:30:28 J1 gains kp=2.500 ki=0.500 kd=0.0300
+16:30:28 J1 us=6.0 umax=50.0 db=0.80
+16:30:29 SEND J2 shoulder kp=2.5 ki=1.0 kd=0.08 us=3.0 umax=50.0 db=1.0
+16:30:29 J2 gains kp=2.500 ki=1.000 kd=0.0800
+16:30:29 J2 us=3.0 umax=50.0 db=1.00
+16:30:29 SEND J3 elbow kp=2.0 ki=0.8 kd=0.06 us=2.0 umax=50.0 db=1.0
+16:30:30 J3 gains kp=2.000 ki=0.800 kd=0.0600
+16:30:30 J3 us=2.0 umax=50.0 db=1.00
+16:30:31 mode P (holding)
+16:31:13 J3 target clamped 35.5 -> 34.7
+16:31:15 J3 target clamped 39.7 -> 34.7
+16:31:44 J3 target clamped 34.7 -> 34.7
+16:31:46 J3 target clamped 39.7 -> 34.7
+16:31:47 J3 target clamped 39.7 -> 34.7
+16:32:06 J3 target clamped 39.7 -> 34.7

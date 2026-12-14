@@ -1,0 +1,30 @@
+{
+  "J1_plus_moves": "?",
+  "J1_min_pwm": "",
+  "J1_stored": {
+    "zero_raw": 182.0,
+    "min": -136.7,
+    "max": 149.9,
+    "motor_sign": 1,
+    "angle_sign": -1
+  },
+  "J2_plus_moves": "?",
+  "J2_min_pwm": "",
+  "J2_stored": {
+    "zero_raw": 189.8,
+    "min": -72.9,
+    "max": 59.0,
+    "motor_sign": -1,
+    "angle_sign": 1
+  },
+  "J3_plus_moves": "?",
+  "J3_min_pwm": "",
+  "J3_stored": {
+    "zero_raw": 284.4,
+    "min": -106.1,
+    "max": 34.7,
+    "motor_sign": 1,
+    "angle_sign": 1
+  },
+  "updated": "2026-11-25 13:48:29"
+}

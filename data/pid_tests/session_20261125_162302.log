@@ -1,0 +1,12 @@
+16:23:46 SEND J1 base kp=2.5 ki=0.5 kd=0.03 us=6.0 umax=50.0 db=0.8
+16:23:47 J1 gains kp=2.500 ki=0.500 kd=0.0300
+16:23:47 J1 us=6.0 umax=50.0 db=0.80
+16:23:51 mode P (holding)
+16:24:30 SEND J2 shoulder kp=3.0 ki=0.8 kd=0.03 us=6.0 umax=50.0 db=1.5
+16:24:30 J2 gains kp=3.000 ki=0.800 kd=0.0300
+16:24:30 J2 us=6.0 umax=50.0 db=1.50
+16:25:03 SEND J3 elbow kp=2.0 ki=0.5 kd=0.03 us=4.0 umax=50.0 db=1.5
+16:25:03 J3 gains kp=2.000 ki=0.500 kd=0.0300
+16:25:03 J3 us=4.0 umax=50.0 db=1.50
+16:25:24 J3 target clamped 37.3 -> 34.7
+16:25:24 J3 target clamped 39.7 -> 34.7

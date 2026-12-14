@@ -1,0 +1,13 @@
+ESP32 settings read on 14 Dec 2026 03:47, before flashing firmware v5 (firmware on the board: v4)
+
+# cfg J1 zero_raw=182.0 min=-136.7 max=149.9 motor=+1 angle=-1
+# cfg J2 zero_raw=93.5 min=23.4 max=155.2 motor=-1 angle=+1
+# cfg J3 zero_raw=286.2 min=-32.9 max=107.9 motor=-1 angle=-1
+# par J1 kp=2.000 ki=1.000 kd=0.0500 us=8.0 umax=50.0 db=0.80
+# par J2 kp=2.000 ki=1.000 kd=0.0500 us=8.0 umax=50.0 db=0.80
+# par J3 kp=2.000 ki=1.000 kd=0.0500 us=8.0 umax=50.0 db=0.80
+# grav ga=0.00 gb=0.00 vmax=0.0
+
+Notes:
+- The gains are the firmware defaults: the final gains of 25 Nov were never saved to flash (E).
+- J2 and J3 were re-zeroed after 25 Nov 13:48 (straight-up homing), and J3 was flipped (motor -1, angle -1).

@@ -1,0 +1,689 @@
+% =====================================================================
+%  Robotic Arm - Final Project Report
+%  Robot Control Architectures, UC3M
+%  Compile with:  pdflatex report.tex   (run twice for the contents)
+%  Figures go in ./figures/ (see the \fig{...} placeholders below)
+% =====================================================================
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs,tabularx,longtable,array,multirow}
+\usepackage{siunitx}
+\usepackage[table]{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc,fit,shapes.geometric}
+\usepackage{listings}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{rotating}
+\usepackage{float}
+\usepackage{fancyhdr}
+\usepackage[hidelinks]{hyperref}
+
+\sisetup{detect-all}
+\setlist{itemsep=2pt,topsep=4pt}
+\renewcommand{\arraystretch}{1.15}
+
+% ---------- helpers ---------------------------------------------------
+\definecolor{todo}{RGB}{200,30,30}
+\definecolor{codebg}{RGB}{246,246,246}
+\newcommand{\todo}[1]{\textcolor{todo}{\textbf{[TO COMPLETE: #1]}}}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\tbd}{\textcolor{todo}{\textbf{?}}}
+
+% \fig{file}{caption}{label}{width}: includes figures/file if it exists,
+% otherwise draws a framed placeholder so the document always compiles.
+\newcommand{\fig}[4]{%
+  \begin{figure}[H]\centering
+  \IfFileExists{figures/#1}{\includegraphics[width=#4\textwidth]{figures/#1}}{%
+    \fbox{\parbox[c][4.2cm][c]{#4\textwidth}{\centering\textcolor{todo}{\textbf{Figure to add:} \texttt{figures/\detokenize{#1}}}\\[4pt]\small #2}}}
+  \caption{#2}\label{#3}
+  \end{figure}}
+
+\lstset{basicstyle=\ttfamily\small,backgroundcolor=\color{codebg},
+        frame=single,rulecolor=\color{gray!40},breaklines=true,
+        columns=fullflexible,keepspaces=true}
+
+\pagestyle{fancy}\fancyhf{}
+\lhead{\small Robotic Arm -- Final Report}
+\rhead{\small Robot Control Architectures, UC3M}
+\cfoot{\thepage}
+
+\tikzset{
+  blk/.style={draw,rounded corners=3pt,minimum height=8mm,align=center,font=\small,fill=white},
+  pwr/.style={blk,fill=red!6},
+  ctl/.style={blk,fill=blue!6},
+  sen/.style={blk,fill=green!8},
+  mech/.style={blk,fill=gray!10},
+  arr/.style={-{Stealth[length=2.2mm]},thick},
+  sum/.style={draw,circle,inner sep=0pt,minimum size=5mm}
+}
+
+% =====================================================================
+\begin{document}
+
+\begin{titlepage}
+\centering
+\vspace*{1.5cm}
+{\Large Universidad Carlos III de Madrid}\\[4pt]
+{\large Robot Control Architectures}\\[2cm]
+{\Huge\bfseries Design and Control of a\\[6pt] 5-DOF Robotic Arm}\\[1cm]
+{\Large Final project report}\\[2cm]
+{\large Alberto Tono \quad\textperiodcentered\quad Tala Issa Gammoh}\\[4pt]
+{\large Paula Blasco Sanchez \quad\textperiodcentered\quad Rodrigo Sebastian Mariz Cid}\\[6pt]
+{\large Professor: Adrián Prados Carrasco}\\[1.5cm]
+{\large December 2026}
+\vfill
+\begin{minipage}{0.9\textwidth}\small
+\textbf{Abstract.} We designed, 3D printed, wired and programmed a robotic arm with five actuated
+degrees of freedom: three DC gearmotor joints (base, shoulder, elbow) in closed loop and two servos
+(wrist and gripper). An absolute magnetic sensor at each DC joint output gives the true joint angle,
+so no homing is needed. An ESP32 runs one PID loop with feedforward per joint at \SI{200}{Hz}, and a
+browser console provides the kinematics, the trajectories and a graphical interface. The report
+follows the five sessions of the course and covers the points requested for the final delivery:
+assembly, wiring, code, the controllers tested and the final ones, the PID implementation, the
+reference and control signal of each motor, the task, the extras and the bill of materials.\\[6pt]
+\textbf{Links.} Code: \todo{GitHub URL} \quad Final video: \url{https://youtu.be/VPFVQQySp38}
+\end{minipage}
+\end{titlepage}
+
+% =====================================================================
+\section{Introduction and requirements}\label{sec:intro}
+% =====================================================================
+The goal is a low-cost robotic arm with a gripper whose joints are controlled with the techniques of
+the course: feedback, feedforward, saturation and anti-windup, filtering and trajectory generation.
+Table~\ref{tab:req} lists the requirements of the assignment and how they were met, and
+Table~\ref{tab:checklist} maps the points requested for the final delivery to this report.
+
+\begin{table}[H]\centering\small
+\caption{Course requirements and how the arm meets them.}\label{tab:req}
+\begin{tabularx}{\textwidth}{>{\raggedright}p{3.0cm}>{\raggedright}p{4.2cm}X}
+\toprule
+Requirement & Course & This project \\
+\midrule
+Degrees of freedom & at least 3 & 5: base, shoulder, elbow (DC) + wrist, gripper (SG90 servos) \\
+Closed-loop joints & at least 2, DC motors (no servos or steppers) & 3 DC gearmotors 25GA-370, \SI{12}{V}, in closed loop \\
+Sensors and homing & any sensor; relative sensors need homing & absolute AS5600 magnetic sensors at the joint outputs: no homing \\
+Budget & \SI{180}{EUR} maximum & about \SI{123}{EUR} built into the arm (Section~\ref{sec:bom}) \\
+PID & own PID in any language & C++ on an ESP32, one loop per joint at \SI{200}{Hz} \\
+Task & pick and place, stack cubes & a box picked at A, placed at B and brought back, in a loop \\
+Delivery & report, code, video, presentation & this report, GitHub repository, video, slides and live test \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[H]\centering\small
+\caption{Points requested for the final delivery and where they are covered.}\label{tab:checklist}
+\begin{tabular}{ll}
+\toprule
+Requested item & Section \\
+\midrule
+Assembly & \ref{sec:mech} \\
+Wiring diagrams & \ref{sec:wiring} \\
+How the PID was implemented & \ref{sec:prog}, \ref{sec:pid} \\
+Controllers tested and final ones & \ref{sec:tuning} \\
+Reference and control signal of each motor & \ref{sec:tests} \\
+Task, kinematics and extras & \ref{sec:task} \\
+Code (GitHub) and final video & \ref{sec:code} \\
+Bill of materials and cost & \ref{sec:bom} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% =====================================================================
+\section{Hardware design and assembly (sessions 1 and 2)}\label{sec:mech}
+% =====================================================================
+As recommended in session 1, the arm started from an open-source model (GrabCAD ``5 dot robotic
+arm 1''). It was designed for servos, so every joint was redesigned in Fusion~360 around the real
+DC gearmotor, gears, bearings and sensor board, measured before editing the model. All 31 parts were
+printed in PLA at nominal size, and before printing every joint was swept through its range in CAD
+to find collisions; those ranges became the soft limits of Section~\ref{sec:prog}.
+
+\begin{figure}[H]\centering
+\begin{subfigure}[b]{0.40\textwidth}\centering
+  \includegraphics[width=\linewidth]{figures/assembly_side.png}
+  \caption{Side view: base with the J1 ball race, shoulder tower (J2), upper arm with the J3 motor, forearm, wrist and gripper.}
+\end{subfigure}\hfill
+\begin{subfigure}[b]{0.55\textwidth}\centering
+  \includegraphics[width=0.48\linewidth]{figures/j1_base.png}\hfill
+  \includegraphics[width=0.48\linewidth]{figures/j2_shoulder.png}\\[4pt]
+  \includegraphics[width=0.62\linewidth]{figures/j3_elbow.png}
+  \caption{Transmissions with the covers hidden: J1 (top left), J2 (top right), J3 bevel pair (bottom).}
+\end{subfigure}
+\caption{Fusion 360 model of the arm.}\label{fig:cad}
+\end{figure}
+
+\begin{description}[style=nextline,leftmargin=0.6cm]
+  \item[J1, base] A 17-tooth pinion drives a 34-tooth gear on the turntable (2:1). The turntable
+        rides on a printed ball race with 36 steel balls of \SI{6}{mm}.
+  \item[J2, shoulder] Same 2:1 spur pair; the axle turns in two 608ZZ bearings. The motor could not
+        be assembled because the pinion covered its screws, so the front plate became a bolt-on
+        motor cartridge: motor, pinion and sensor are fitted on the bench and the cartridge is pushed
+        onto the tower.
+  \item[J3, elbow] The motor lies along the upper arm and drives the forearm through a 1:1 pair of
+        printed bevel gears, which keeps its mass near the shoulder.
+  \item[Wrist and gripper] Two SG90 servos: the wrist pitch and a printed gear-train gripper.
+  \item[Sensors] At each DC joint a magnet sits on the rotating side about \SI{2}{mm} from an
+        AS5600 board. Because the sensor is after the gears, it measures the real joint angle,
+        backlash included.
+\end{description}
+Before assembly, printed fits were tested (bearing seats, gear meshes), and the pinions were fixed on
+the motor D-shafts with grub screws or glue, as the session 2 checklist asks.
+Photographs of the built arm are in Appendix~\ref{app:photos}.
+
+% =====================================================================
+\section{Electronics and wiring (session 2)}\label{sec:wiring}
+% =====================================================================
+Figure~\ref{fig:arch} shows how power, control and feedback are organised and
+Figure~\ref{fig:schematic} the full wiring diagram. We started on an Arduino Mega and moved to an
+ESP32 on a screw-terminal breakout: faster, a 12-bit ADC and screw terminals instead of loose
+jumper wires.
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[node distance=6mm and 9mm]
+  \node[pwr] (ad) {12 V 5 A adapter};
+  \node[pwr,below=of ad] (sw) {Switch + T4A\\slow-blow fuse};
+  \node[pwr,below=of sw] (wago) {WAGO split\\+12 V / power GND};
+  \node[pwr,below=of wago] (buck) {Step-down\\5.0 V};
+  \node[ctl,right=28mm of ad] (pc) {Laptop: browser console\\FK/IK, trajectories, 3D view};
+  \node[ctl,below=of pc] (esp) {ESP32\\PID 200 Hz per joint};
+  \node[ctl,below=of esp] (drv) {2$\times$ TB6612FNG\\D1: J1+J2, D2: J3};
+  \node[mech,below=of drv] (mot) {3$\times$ DC gearmotor\\+ gears (J1, J2, J3)};
+  \node[mech,below=of mot] (servo) {2$\times$ SG90\\wrist, gripper};
+  \node[sen,right=22mm of drv] (as) {3$\times$ AS5600\\at joint outputs};
+  \draw[arr] (ad) -- (sw);
+  \draw[arr] (sw) -- (wago);
+  \draw[arr] (wago) -- (buck);
+  \draw[arr,red!70!black] (wago.east) -- ++(6mm,0) |- (drv.west) node[pos=0.75,above,font=\scriptsize]{12 V VM};
+  \draw[arr,red!70!black] (buck.east) -- ++(4mm,0) |- (esp.west) node[pos=0.8,above,font=\scriptsize]{5 V};
+  \draw[arr,red!70!black] (buck.south) |- (servo.west) node[pos=0.8,above,font=\scriptsize]{5 V};
+  \draw[arr,<->] (pc) -- (esp) node[midway,right,font=\scriptsize]{USB serial 115200};
+  \draw[arr] (esp) -- (drv) node[midway,right,font=\scriptsize]{PWM 20 kHz, IN1/IN2, STBY};
+  \draw[arr] (drv) -- (mot);
+  \draw[arr,dashed] (esp.south east) to[bend left=10] node[pos=0.55,right,font=\scriptsize]{50 Hz signal} (servo.north east);
+  \draw[arr,green!45!black] (mot.east) -| (as.south) node[pos=0.3,below,font=\scriptsize]{magnet angle};
+  \draw[arr,green!45!black] (as.north) |- (esp.east) node[pos=0.75,above,font=\scriptsize]{0--3.3 V, ADC1};
+\end{tikzpicture}
+\caption{System architecture: power (red), control (blue) and feedback (green).}\label{fig:arch}
+\end{figure}
+
+\paragraph{Power and grounds.} The \SI{12}{V} \SI{5}{A} adapter feeds both drivers through a switch
+and a T4A slow-blow fuse (a fast \SI{2}{A} fuse blew when several motors started together). Three
+stalled motors at about \SI{1.2}{A} each plus the servos stay under \SI{4}{A}. A \SI{470}{\micro F}
+capacitor at each driver absorbs current spikes, and a step-down module makes \SI{5}{V} for the ESP32
+and the servos. Motor current must never flow in the sensor ground: \SI{1}{A} through
+\SI{0.05}{\ohm} of shared wire gives \SI{50}{mV}, which the sensor output (\SI{360}{\degree} over
+\SI{3.3}{V}) reads as \SI{5.5}{\degree} of error. The power ground and the logic ground of the
+sensors therefore run as separate wires and meet only inside the drivers and the ESP32. The driver
+logic is supplied at \SI{3.3}{V}, the level of the ESP32 outputs.
+
+\paragraph{Signals.} Table~\ref{tab:pins} gives the pin map. The sensors use ADC1 input-only pins;
+boot-strapping and flash pins are avoided, and STBY is LOW at boot so no motor moves before the
+firmware enables the drivers. The PWM runs at \SI{20}{kHz}, above the audible range. The AS5600
+boards are read in analog mode, because all of them have the same I$^2$C address; their GPO pin had
+to be tied to VCC, otherwise the output stuck at \SI{2.75}{V}. Everything that crosses a joint is
+stranded silicone wire, twisted and heat-shrunk.
+
+\begin{table}[H]\centering\small
+\caption{ESP32 pin map (TB6612 module pin numbers in brackets).}\label{tab:pins}
+\begin{tabular}{lll@{\qquad}lll}
+\toprule
+Function & GPIO & Connects to & Function & GPIO & Connects to \\
+\midrule
+J1 PWM & 25 & Driver 1 PWMA (16) & J1 sensor & 36 (SVP) & AS5600 base \\
+J1 direction & 26 / 27 & AIN1 / AIN2 & J2 sensor & 39 (SVN) & AS5600 shoulder \\
+J2 PWM & 33 & Driver 1 PWMB (10) & J3 sensor & 34 & AS5600 elbow \\
+J2 direction & 32 / 13 & BIN1 / BIN2 & Wrist servo & 17 & SG90 \\
+J3 PWM & 18 & Driver 2 PWMA (16) & Gripper servo & 16 & SG90 \\
+J3 direction & 19 / 23 & AIN1 / AIN2 & Standby & 4 & STBY of both drivers \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{sidewaysfigure}\centering
+\includegraphics[width=\textheight]{figures/schematic.png}
+\caption{Full wiring schematic: ESP32 on the 38-pin terminal adapter, two TB6612 modules with their
+real pin numbers, three AS5600 sensors, three DC motors with 100\,nF capacitors across the tabs, two
+servos and the 12\,V distribution through WAGO~1 and WAGO~2. Labels with the same name are the same
+net.}\label{fig:schematic}
+\end{sidewaysfigure}
+
+% =====================================================================
+\section{Robot programming: sensors, calibration and safety (session 3)}\label{sec:prog}
+% =====================================================================
+\paragraph{No homing needed.} Session 3 points out that relative encoders lose their position at
+power-up and need a homing routine. The AS5600 is absolute: it reads the magnet angle from 0 to
+\SI{360}{\degree}, so the true joint angle is known as soon as the arm is powered. Only a one-time
+calibration is needed, stored in the ESP32 flash: the raw zero, the signs and the soft limits. The
+angle is
+\begin{equation}
+  q = s\cdot \operatorname{wrap}_{\pm180}\!\left(360^\circ\,\frac{V_{out}}{3300\,\text{mV}}-\theta_0\right)
+\end{equation}
+where $\theta_0$ is the stored raw zero and $s=\pm1$ the sign, unwrapped into a window centred on
+the joint travel so $q$ stays continuous where the sensor jumps from \SI{359}{\degree} to
+\SI{0}{\degree}.
+
+\paragraph{Calibration.} As in the session 3 checklist, each joint was jogged with short low-PWM
+pulses to check that a positive command increases the measured angle; two flags (invert motor,
+invert angle) correct it. Each joint was then placed at its zero pose and jogged slowly to each
+mechanical end to store the soft limits, backed off \SIrange{5}{10}{\degree}
+(Table~\ref{tab:joints}). With these limits the lowest tip position is about \SI{60}{mm} above the
+table, so the pick-and-place spots are raised.
+
+\begin{table}[H]\centering\small
+\caption{Joint conventions and soft limits.}\label{tab:joints}
+\begin{tabularx}{\textwidth}{lXXl}
+\toprule
+Joint & Positive direction & Zero pose ($q=0$) & Soft limits \\
+\midrule
+J1 base & counter-clockwise seen from above & arm pointing forward & \SIrange{-136.7}{149.9}{\degree} \\
+J2 shoulder & upper arm lifts & upper arm horizontal & \SIrange{23.4}{155.2}{\degree} \\
+J3 elbow & forearm lifts & forearm in line with upper arm & \SIrange{-32.9}{107.9}{\degree} \\
+J4 wrist (servo) & gripper pitches up & gripper in line with forearm & \SIrange{-90}{75}{\degree} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Filtering and safety.} The session 3 slides ask for filtered readings, voltage limits that
+cut the PWM, detection of disconnected sensors and a safe start-up. Table~\ref{tab:safety} lists
+the protections in the firmware. The sensor layers came from a real problem: the J2 signal dropped to
+\SI{0}{V} for a few samples every time its motor started, which made the PID jump.
+
+\begin{table}[H]\centering\small
+\caption{Protection layers in the firmware.}\label{tab:safety}
+\begin{tabularx}{\textwidth}{lXX}
+\toprule
+Layer & Rule & Action \\
+\midrule
+Median filter & median of 8 ADC reads per sample & removes single spikes \\
+Plausibility & outside \SIrange{200}{3100}{mV}, or an impossible jump & keep the last good value \\
+Sensor fault & 30 rejected samples in a row (\SI{150}{ms}), e.g. a loose wire & all motors off until reset \\
+Soft limits & targets clamped to the calibrated range & no motion past the limits \\
+Runaway & joint moving against its command for \SI{200}{ms} & motors off (catches a wrong sign) \\
+Watchdog & no message from the laptop for \SI{1.5}{s} & motors off \\
+Standby & STBY LOW and PWM 0 at boot and at every stop & drivers disabled \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% =====================================================================
+\section{PID implementation (session 4)}\label{sec:pid}
+% =====================================================================
+Each DC joint runs its own controller at \SI{200}{Hz} on the ESP32; the laptop only sends position
+targets. Every \SI{5}{ms} the firmware reads and cleans the sensors, converts them to angles,
+low-pass filters the angle and its speed, computes the command $u$ (in \% PWM duty), applies the
+safety checks and sets the direction pins and the PWM duty. Telemetry ($q$, reference $r$ and $u$
+for every joint) is sent at \SI{100}{Hz} and is the data of Section~\ref{sec:tests}.
+
+\paragraph{Plant model.} From PWM duty to joint angle a DC gearmotor behaves like an integrator with
+a first-order lag, $G(s)=K/\big(s(\tau s+1)\big)$, where $K$ is the speed per unit duty and $\tau$ the
+mechanical time constant. The real joint adds friction (a dead zone of duty), gear backlash and a
+gravity load that depends on the pose.
+
+\paragraph{Control law.} Feedback and feedforward are combined as asked in session 4:
+\begin{equation}\label{eq:law}
+  u = \underbrace{u_g(q)}_{\text{gravity FF}}
+    + K_p\,e
+    + \underbrace{K_i\!\int e\,dt}_{\text{clamped}}
+    - K_d\,\dot q_f
+    + \underbrace{u_s\,\operatorname{sat}\!\left(\frac{e}{2^\circ}\right)}_{\text{friction FF}},
+  \qquad e = q_{ref}-q_f
+\end{equation}
+with $u_{g,2}=G_a\cos q_2 + G_b\cos(q_2+q_3)$, $u_{g,3}=G_b\cos(q_2+q_3)$ and $u_{g,1}=0$.
+
+\begin{figure}[H]\centering
+\resizebox{0.95\textwidth}{!}{%
+\begin{tikzpicture}[node distance=6mm and 8mm,font=\small]
+  \node[ctl] (ref) {Reference\\shaping};
+  \node[sum,right=of ref] (s1) {};
+  \node[ctl,right=10mm of s1] (pid) {$K_p e + K_i\!\int\! e$\\(clamped, conditional)};
+  \node[sum,right=10mm of pid] (s2) {};
+  \node[ctl,right=of s2] (sat) {Saturation\\$\pm u_{max}$\\deadband};
+  \node[mech,right=of sat] (pl) {Driver +\\gearmotor\\$\frac{K}{s(\tau s+1)}$};
+  \node[sen,below=14mm of sat] (flt) {AS5600 + median\\+ low-pass $\to q_f,\ \dot q_f$};
+  \node[ctl,above=8mm of s2] (ff) {Gravity FF $u_g(q)$\\+ friction FF $u_s\,\mathrm{sat}(e/2^\circ)$};
+  \node[ctl,below=6mm of s2] (kd) {$-K_d\,\dot q_f$};
+  \draw[arr] ($(ref.west)+(-8mm,0)$) node[left]{target} -- (ref);
+  \draw[arr] (ref) -- node[above]{$q_{ref}$} (s1);
+  \draw[arr] (s1) -- node[above]{$e$} (pid);
+  \draw[arr] (pid) -- (s2);
+  \draw[arr] (ff) -- (s2);
+  \draw[arr] (kd) -- (s2);
+  \draw[arr] (s2) -- node[above]{$u$} (sat);
+  \draw[arr] (sat) -- (pl);
+  \draw[arr] (pl.east) -- ++(6mm,0) node[right]{$q$} |- (flt.east);
+  \draw[arr] (flt.west) -| node[pos=0.8,left]{$q_f$} node[pos=0.95,left]{$-$} (s1.south);
+  \draw[arr] (flt.west) -| (kd.south);
+\end{tikzpicture}}
+\caption{Structure of the joint controller.}\label{fig:block}
+\end{figure}
+
+\begin{description}[style=nextline,leftmargin=0.6cm]
+  \item[Filtering and derivative] The controller uses the angle low-pass filtered at about
+        \SI{14}{Hz}, and the D term acts on the filtered speed, not on the error, so a step in the
+        target gives no derivative kick.
+  \item[Friction feedforward] $u_s$ pushes in the direction of the error, scaled linearly below
+        \SI{2}{\degree} of error. It cancels the dead zone without chattering around zero error.
+  \item[Anti-windup and saturation] The integral is clamped to $\pm25\,\%$ and stops integrating when
+        the output is saturated; $|u|\le\SI{50}{\percent}$, which also limits the driver current.
+  \item[Deadband with braking] Within about \SI{1}{\degree} of a reached target, P, D and friction
+        switch off; if the holding command is under 3\,\% the motor is short-braked. The joint leaves
+        this state only when the error grows by \SI{1.5}{\degree} or a new target arrives. This removed
+        the buzzing caused by backlash.
+  \item[Actuation] The sign of $u$ sets the IN1/IN2 pins and $|u|$ the \SI{20}{kHz} PWM duty.
+\end{description}
+
+% =====================================================================
+\section{Controllers tested and final gains}\label{sec:tuning}
+% =====================================================================
+\paragraph{Gains calculated from the model.} The course values a calculated PID over hand-tuned
+values. $K$ and $\tau$ were identified for each joint from short open-loop bursts. With a PD
+controller the closed loop is $\tau s^2+(1+KK_d)s+KK_p=0$; matching it to
+$s^2+2\zeta\omega_n s+\omega_n^2$ with $\zeta=0.9$ gives
+\begin{equation}
+  K_p=\frac{\tau\omega_n^2}{K},\qquad K_d=\max\!\left(0,\frac{2\zeta\omega_n\tau-1}{K}\right),\qquad
+  K_i=0.1\,K_p\,\omega_n,\qquad \omega_n=\min\!\left(\frac{0.5}{\tau},\,15\ \text{rad/s}\right)
+\end{equation}
+The bandwidth is capped because of the gear backlash. The resulting gains are set 2 in
+Table~\ref{tab:sets}; $K_d$ came out zero because the gearmotors are already well damped.
+
+\paragraph{Refined on the real arm.} The model ignores backlash, stiction and the load that changes
+with the pose, so the gains were refined one joint at a time with steps of \SI{10}{\degree} and
+\SI{30}{\degree} in both directions at several poses, watching the live plot of reference, angle and
+duty.
+
+\begin{table}[H]\centering\footnotesize
+\caption{Controller sets tested. Each cell: $K_p$ / $K_i$ / $K_d$, friction FF $u_s$, deadband.
+Units: $K_p$ in \%/\si{\degree}, $K_i$ in \%/(\si{\degree}\,s), $K_d$ in \%/(\si{\degree\per s}).}
+\label{tab:sets}
+\begin{tabularx}{\textwidth}{>{\raggedright}p{2.2cm}>{\raggedright}p{2.6cm}>{\raggedright}p{2.6cm}>{\raggedright}p{2.6cm}X}
+\toprule
+Set & J1 base & J2 shoulder & J3 elbow & What changed \\
+\midrule
+1. Defaults & 2.0 / 1.0 / 0.05, 8\,\%, 0.8° & same & same & generic starting values \\
+2. Model-based & 4.36 / 3.29 / 0, 0.7\,\% & 1.19 / 0.26 / 0, 1.8\,\% & 2.60 / 3.90 / 0, 0.7\,\% & from the plant model \\
+3. First empirical & 2.5 / 0.5 / 0.03, 6\,\%, 0.8° & 3.0 / 0.8 / 0.03, 6\,\%, 1.5° & 2.0 / 0.5 / 0.03, 4\,\%, 1.5° & lower $K_i$ on J1, J3; small $K_d$; stronger friction FF \\
+\rowcolor{blue!6}
+\textbf{4. Final} & \textbf{2.5 / 0.5 / 0.03, 6\,\%, 0.8°} & \textbf{2.5 / 1.0 / 0.08, 3\,\%, 1.0°} & \textbf{2.0 / 0.8 / 0.06, 2\,\%, 1.0°} & less friction FF and more $K_d$ on J2, J3 to stop vibration \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Compared with the model, the final gains have a much lower $K_i$ on J1 and J3: with stiction, a large
+integral winds up while the joint is stuck, breaks it free and overshoots, which caused hunting. A
+small $K_d$ and less friction feedforward stopped the vibration of J2 and J3. All sets use
+$u_{max}=50\,\%$.
+
+\paragraph{Gravity feedforward.} Session 5 suggests a gravity model to ease the integral term. It is
+implemented, so we measured whether it is needed: with it switched off, J2 and J3 were held at seven
+poses (Figure~\ref{fig:gravity}). In 13 of 14 holds the command settled within the $\pm3\,\%$ brake
+band, so the geared motor holds the arm by itself; while moving, about 10 to \SI{15}{\percent} was
+needed in both directions, so gearbox friction, not gravity, dominates. The final controller runs
+with $G_a=G_b=0$; the term stays in the firmware for heavier payloads.
+
+\fig{gravity_test.png}{Holding test with the gravity feedforward off: J2 and J3 references and angles (top) and control signals (bottom). In every hold the command returns to the brake band (grey) or to a few percent.}{fig:gravity}{0.72}
+
+% =====================================================================
+\section{PID test results: reference and control signal}\label{sec:tests}
+% =====================================================================
+As requested, Figures~\ref{fig:j1}--\ref{fig:j3} show for each motor the reference $r$, the measured
+angle $q$ and the control signal $u$, recorded at \SI{100}{Hz} with the final gains. The joints were
+moved with sliders and quintic moves, so the references are mostly \textbf{continuous ramps} rather
+than separate steps, with holds in between. The plots were made from the recorded CSV with
+\code{plot\_pid\_test.py}.
+
+\fig{pid_J1.png}{J1 base: reference and measured angle (top), control signal (bottom).}{fig:j1}{0.72}
+\fig{pid_J2.png}{J2 shoulder: reference and measured angle (top), control signal (bottom).}{fig:j2}{0.72}
+\fig{pid_J3.png}{J3 elbow: reference and measured angle (top), control signal (bottom).}{fig:j3}{0.72}
+
+\begin{table}[H]\centering\small
+\caption{Tracking performance (\SI{150}{s} in position mode). Holding error: targets unchanged for more than \SI{1.5}{s}.}
+\label{tab:tracking}
+\begin{tabular}{lcccc}
+\toprule
+Joint & Ref. range (\si{\degree}) & RMS error (\si{\degree}) & Hold error, median / 95\,\% (\si{\degree}) & Peak $|u|$ (\%) \\
+\midrule
+J1 base & $-23$ to $+12$ & 1.4 & 0.7 / 1.4 & 36 \\
+J2 shoulder & $-57$ to $+53$ & 2.3 & 1.1 / 2.5 & 45 \\
+J3 elbow & $-95$ to $+35$ & 3.0 & 1.0 / 5.8 & 50 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+All three joints follow the ramps closely, lagging a few degrees while moving. Once a target is
+reached, $u$ falls to zero: the joint is inside the deadband and the motor is braked, with a holding
+error of about \SI{1}{\degree}. J1 and J2 never saturate; J3 reaches \SI{50}{\percent} once, in a
+fast reversal. The main limitation is J3 near the vertical: there the gravity torque on the forearm
+no longer preloads the play of the printed bevel gears, and the joint oscillates by a few degrees.
+(This session was recorded before the final re-zeroing, so its angles are offset from
+Table~\ref{tab:joints}.)
+
+% =====================================================================
+\section{Task programming and extras (session 5)}\label{sec:task}
+% =====================================================================
+\subsection{Pick and place as a state machine}
+Session 5 asks for the task as a finite state machine without blocking \code{delay()} calls. Our
+pick and place is a sequence of states, each defined by a taught pose (the joint angles saved with
+the console), a gripper command and a wait time (Table~\ref{tab:fsm}). A state starts a smooth joint
+move to its pose; the transition to the next state happens when the move has finished and the
+gripper has had time to act (\SI{2}{s} at the grip and release states, as the session recommends).
+Nothing blocks: the console's planner and the ESP32's \SI{200}{Hz} loop keep running, so the PID and
+the safety checks stay active. With the loop option the sequence repeats. The firmware has its own
+states: \textsc{jog} (manual, PID off), \textsc{hold} (PID on every joint) and \textsc{fault}
+(sensor fault, runaway or watchdog: motors off until reset).
+
+\begin{table}[H]\centering\small
+\caption{States of the pick and place (13 taught poses).}\label{tab:fsm}
+\begin{tabular}{llll}
+\toprule
+State & Poses & Action & Leaves when \\
+\midrule
+\textsc{approach} & 1 & above A, gripper open & move finished \\
+\textsc{grip} & 2--3 & down to the box, close & move finished + \SI{2}{s} \\
+\textsc{lift} & 4 & up with the box & move finished \\
+\textsc{move} & 5 & above B & move finished \\
+\textsc{place} & 6 & down at B & move finished \\
+\textsc{release} & 7 & open & \SI{2}{s} \\
+\textsc{return} & 8--13 & pick it up again at B and back to A & move finished; loop \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The course task is stacking cubes at positions set during the test. Our sequence moves one box
+between two spots; stacking uses the same state machine with more poses, one height per level, and
+the poses can be taught on the spot or given as $(x,y,z)$ targets with the inverse kinematics.
+
+\subsection{Forward and inverse kinematics}
+The arm is a vertical base axis (J1) followed by three parallel axes (J2, J3, J4), so after J1 the
+problem is planar. With the geometry of the CAD model ($h=142.75$, $a=-3.0$, $L_1=100.0$,
+$L_2=73.2$, $L_3=114.1$ and a sideways offset $d=24.7$, all in mm), the forward kinematics gives the
+tip position and the gripper pitch $\varphi$:
+\begin{gather}
+  \varphi = q_2+q_3+q_4,\qquad
+  r = a + L_1\cos q_2 + L_2\cos(q_2+q_3) + L_3\cos\varphi\\
+  z = h + L_1\sin q_2 + L_2\sin(q_2+q_3) + L_3\sin\varphi,\qquad
+  x = r\cos q_1 - d\sin q_1,\quad y = r\sin q_1 + d\cos q_1
+\end{gather}
+The equivalent Denavit--Hartenberg rows $(\theta_i,d_i,a_i,\alpha_i)$ are
+$(q_1,h,a,90^\circ)$, $(q_2,-d,L_1,0)$, $(q_3,0,L_2,0)$ and $(q_4,0,L_3,0)$; the maximum reach is
+\SI{284.3}{mm}.
+
+The inverse kinematics is solved in closed form, as suggested in session 5 (law of cosines). The base
+angle accounts for the sideways offset, the wrist point is found by stepping back $L_3$ along the
+pitch, and the two-link problem gives the elbow:
+\begin{gather}
+  r=\sqrt{x^2+y^2-d^2},\qquad q_1=\operatorname{atan2}(y,x)-\operatorname{atan2}(d,r)\\
+  r_w=r-a-L_3\cos\varphi,\qquad z_w=z-h-L_3\sin\varphi,\qquad
+  \cos q_3=\frac{r_w^2+z_w^2-L_1^2-L_2^2}{2L_1L_2}\\
+  q_2=\operatorname{atan2}(z_w,r_w)-\operatorname{atan2}(L_2\sin q_3,\,L_1+L_2\cos q_3),\qquad
+  q_4=\varphi-q_2-q_3
+\end{gather}
+Of the up to four solutions, those outside the soft limits are discarded and the one closest to the
+current pose is kept; if the requested pitch is unreachable the solver tries nearby pitches. The
+check $\mathrm{FK}(\mathrm{IK}(p))=p$ over 2000 random poses gave a largest error of $10^{-13}$\,mm.
+This lets us send the arm to ``$x,y,z$'' instead of guessing joint angles.
+
+\subsection{Trajectories and waypoints}
+As session 5 recommends, moves are interpolated instead of sent as jumps. A quintic profile
+$q(t)=q_0+(q_f-q_0)(10s^3-15s^4+6s^5)$, $s=t/T$, starts and stops all joints together with zero speed
+and acceleration. Following the method seen in the lab, the console can also move the tip with a
+dynamical system $\dot x=M(x)\,f(x)$, $f(x)=-k(x-x^*)$, where a modulation matrix $M$ bends the flow
+around ellipsoid obstacles (Figure~\ref{fig:console}). Trajectories are computed on the laptop and
+streamed to the ESP32 as joint targets at \SI{50}{Hz}.
+
+\subsection{Extras}
+Session 5 lists extras that raise the grade. Ours:
+\begin{itemize}
+  \item \textbf{Graphical interface} (Figure~\ref{fig:console}): a single offline web page with
+        sliders and buttons per joint, the gripper, Cartesian targets, a live 3D model of the real
+        and the commanded arm, live plots of $q$, $r$ and $u$, CSV recording, gain tuning with step
+        tests, and the waypoint editor.
+  \item \textbf{Digital twin}: a built-in simulator of the arm that speaks the same serial protocol,
+        so motions and gains can be tried without hardware (our own model, not URDF).
+  \item \textbf{Advanced control}: model-based PID gains, gravity and friction feedforward, smooth
+        quintic trajectories and obstacle avoidance.
+  \item Not done: gamepad teleoperation and a URDF/Gazebo model.
+\end{itemize}
+
+\fig{console.png}{The browser console: 3D model of the arm (left), live plot (bottom) and the joint, gripper and tip controls (right).}{fig:console}{0.8}
+
+\subsection{Wrist and gripper servos}
+The SG90 servos have their own position controller; the ESP32 sends a \SI{50}{Hz} pulse whose width
+sets the angle, on PWM channels separate from the \SI{20}{kHz} motor PWM. Their closed and open (or
+in-line) angles were measured on the arm and stored in flash. Because a servo's position is unknown
+at power-up, the first command has a \SI{6}{s} soft start and every move is rate-limited. As session
+5 advises, the gripper closes only enough to hold the box without crushing it or stalling. During the
+final tests the gripper servo jammed after the gripper fell off twice; the wrist servo was moved to
+the gripper, so the final demonstration runs with the wrist fixed. A new SG90 restores the wrist
+without code changes.
+
+% =====================================================================
+\section{Code and video}\label{sec:code}
+% =====================================================================
+The system is two programs that talk over USB serial at \SI{115200}{baud}. The code is on GitHub:
+\todo{GitHub URL}.
+\begin{itemize}
+  \item \code{firmware/esp32\_arm\_pid/esp32\_arm\_pid.ino} (C++, Arduino IDE, ESP32): the
+        \SI{200}{Hz} PID with feedforward, sensor protection, soft limits, calibration in flash, the
+        servos and a text protocol (for example \code{T a b c} joint targets, \code{K j kp ki kd}
+        gains, \code{M P} hold, \code{G pct} gripper, \code{H} heartbeat).
+  \item \code{tools/arm\_console.html}: the browser console (kinematics, trajectories, 3D view,
+        tuning, recording, simulator).
+  \item \code{tools/pid\_gui.py}, \code{tests/}, \code{data/}: the tuning tool, bench tests and the
+        recorded data.
+\end{itemize}
+The final video shows the pick and place of a box between two raised spots with the 13-pose
+sequence in a loop: \url{https://youtu.be/VPFVQQySp38}.
+
+% =====================================================================
+\section{Bill of materials and cost}\label{sec:bom}
+% =====================================================================
+The parts bought cost about \SI{217}{EUR} (\SI{243}{EUR} with the soldering kit). Many come in packs,
+for example 5 of 20 bearings or 36 of 720 balls, so the fair figure for the \SI{180}{EUR} cap is the
+share built into the arm: about \SI{123}{EUR}. This is an upper bound, since the whole PLA spool is
+counted and the motors and drivers are estimated. Prices marked * are typical Amazon.es prices used
+where no receipt was kept.
+
+{\footnotesize
+\begin{longtable}{>{\raggedright}p{5.6cm}>{\raggedright}p{1.3cm}>{\raggedright}p{2.3cm}rr}
+\caption{Final bill of materials (EUR).}\label{tab:bom}\\
+\toprule
+Item & Qty bought & Used in the arm & Paid & In the arm \\
+\midrule\endfirsthead
+\toprule
+Item & Qty bought & Used in the arm & Paid & In the arm \\
+\midrule\endhead
+DC gearmotor 25GA-370 12 V 30 rpm + TB6612FNG driver & 3 + 2 & all & $\approx$45.00 & 45.00 \\
+SG90 micro servo & 2 & 2 & 3.50 + 3.00* & 6.50 \\
+AS5600 magnetic sensor, pack of 4 with magnets & 1 pack & 3 & 9.79 & 7.34 \\
+CJMCU-103 potentiometers, pack of 3 (backup, not used) & 1 pack & 0 & 11.99 & 0 \\
+diymore kit: 2 ESP32 + 2 terminal breakouts & 1 kit & 1 + 1 & 21.69 & 10.85 \\
+12 V 5 A adapter & 1 & 1 & 13.50 & 13.50 \\
+Step-down 12 V to 5 V, 3 A & 1 & 1 & 7.99* & 7.99 \\
+Rocker switch, pack of 10 & 1 pack & 1 & 7.98* & 0.80 \\
+Inline fuse holder + T4A slow-blow fuses (10) & 1 + 1 pack & 1 + 1 & 2.00 + 5.00* & 2.50 \\
+Capacitors 470\,\si{\micro F} and 100\,nF & 3 + 3 & 2 + 3 & 1.65 & 1.25 \\
+22 AWG silicone wire, 5 $\times$ 10 m & 1 kit & $\approx$15.6 m & 15.45 & 4.82 \\
+Servo extension cables, heat-shrink tube & 2 + 2 m & tube only & 6.00 & 3.00 \\
+Screw and nut kit M2--M3 (840 pcs) & 1 kit & $\approx$10\,\% & 9.99* & 1.00 \\
+Brass heat-set inserts M2--M6 (185 pcs) & 1 kit & $\approx$10\,\% & 10.99 & 1.10 \\
+608ZZ bearings, pack of 20 & 1 pack & 5 & 7.88* & 1.97 \\
+Steel ball kit 2--6 mm (720 pcs) & 1 kit & 36 & $\approx$9.00* & 0.45 \\
+M3 grub screws (200 pcs) & 1 kit & 5 & 10.35 & 0.26 \\
+PLA 1.75 mm, 1 kg spool (31 parts) & 1 kg & $\leq$1 kg & 14.39 & 14.39 \\
+Arduino Mega, solid wire, WAGO 221 (owned) & -- & -- & -- & 0 \\
+\midrule
+\textbf{Total, parts} & & & \textbf{$\approx$217.14} & \textbf{$\approx$122.71} \\
+Soldering kit with multimeter (tool) & 1 & -- & 25.99 & 0 \\
+\textbf{Total, parts and tools} & & & \textbf{$\approx$243.13} & \\
+\bottomrule
+\end{longtable}
+}
+
+% =====================================================================
+\section{Problems, conclusions and future work}\label{sec:conclusions}
+% =====================================================================
+\begin{table}[H]\centering\small
+\caption{Main problems and how they were solved.}
+\begin{tabularx}{\textwidth}{XX}
+\toprule
+Problem & Solution \\
+\midrule
+J2 motor impossible to assemble & front plate split into a bolt-on motor cartridge \\
+AS5600 output stuck at 2.75 V & GPO pin tied to VCC (it held the chip in programming mode) \\
+J2 sensor dropping to 0 V when its motor starts & median filter, plausibility check, fault layer, separate grounds \\
+Fast fuse blowing when several motors start & T4A slow-blow fuse \\
+Buzzing while holding, caused by backlash & deadband with hysteresis and motor braking \\
+Hunting around the target & lower $K_i$, conditional anti-windup \\
+J3 vibration near vertical (bevel gear play) & partly solved with $K_d$ and the deadband; metal gears bought \\
+Servo moving at full speed at power-up & soft start and rate limit \\
+Gripper servo jammed after falls and long stalls & wrist servo moved to the gripper; gripper closes only enough to hold \\
+Watchdog stopping sequences when the laptop paused & watchdog time raised from 0.5 to \SI{1.5}{s} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Conclusions.} The arm meets the minimum requirements of the assignment: three DC joints
+are controlled in closed loop from their real output angle, with a PID that includes the elements of
+the course (feedback, feedforward, saturation, anti-windup, filtering and trajectory shaping), within
+budget, and the task runs as a state machine with kinematics and a graphical interface as extras.
+The main lesson is that the model gives good starting gains, but backlash and stiction in printed
+gears decide the final tuning, and most of the robustness comes from the non-linear parts (deadband,
+braking, feedforward) and the safety layers.
+
+\paragraph{Future work.} Metal bevel gears for J3, a new wrist servo, strain relief on the J2 sensor
+cable, wider J2 and J3 limits so the gripper reaches the table, and the full cube-stacking task with
+gamepad teleoperation.
+
+% =====================================================================
+\clearpage
+\appendix
+\section{Photographs of the built arm}\label{app:photos}
+% =====================================================================
+\begin{figure}[H]\centering
+\begin{subfigure}[b]{0.3\textwidth}\centering
+  \includegraphics[width=\linewidth]{figures/arm_photo.jpg}
+  \caption{The assembled arm.}
+\end{subfigure}\hfill
+\begin{subfigure}[b]{0.3\textwidth}\centering
+  \includegraphics[width=\linewidth]{figures/j3_photo.jpg}
+  \caption{J3 bevel pair and sensor.}
+\end{subfigure}\hfill
+\begin{subfigure}[b]{0.3\textwidth}\centering
+  \includegraphics[width=\linewidth]{figures/board_photo.jpg}
+  \caption{Electronics board.}
+\end{subfigure}\\[6pt]
+\begin{subfigure}[b]{0.5\textwidth}\centering
+  \includegraphics[width=\linewidth]{figures/esp32_photo.jpg}
+  \caption{ESP32 on the screw-terminal breakout.}
+\end{subfigure}
+\caption{The arm and the electronics as built (14 Dec 2026).}\label{fig:photos}
+\end{figure}
+
+\end{document}
