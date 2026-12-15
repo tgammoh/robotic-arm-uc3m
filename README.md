@@ -18,6 +18,7 @@ The arm has three DC gearmotor joints under closed-loop position control (J1 bas
 | `tests/` | Bench test sketches for the ESP32 and the earlier Arduino Mega stage |
 | `data/` | PID test recordings and auto-tune results (`pid_tests/`), commissioning notes, ESP32 settings backup |
 | `docs/` | Wiring schematic (`wiring_schematic.html`, `schematic.png`) and the build and flash setup |
+| `cad/` | Robotic arm cad model |
 
 
 ## Hardware
